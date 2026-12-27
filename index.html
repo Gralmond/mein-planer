@@ -41,7 +41,7 @@ nav{display:flex;gap:6px;flex-wrap:wrap}nav button[aria-pressed="true"]{border-c
 #haupt button[aria-pressed="true"]{border-bottom-color:var(--acc)}
 #unter[hidden]{display:none}
 </style>
-<nav id="haupt" aria-label="Bereich"><button id="b-planer" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Planer</button><button id="v-todo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></svg>Aufgaben</button><button id="v-fin" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h2M5 6l11-3v3"/></svg>Finanzen</button><button id="v-zettel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3"/></svg>Notizen</button></nav>
+<nav id="haupt" aria-label="Bereich"><button id="b-planer" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Planer</button><button id="v-todo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></svg>Aufgaben</button><button id="v-fin" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h2M5 6l11-3v3"/></svg>Finanzen</button><button id="v-zettel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3"/></svg>Notizen</button><button id="v-projekt" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Projekte</button></nav>
 <nav id="unter" aria-label="Ansicht">
 <button id="v-heute" aria-pressed="true">Heute</button>
 <button id="v-monat" aria-pressed="false">Monat</button>
@@ -138,6 +138,30 @@ nav{display:flex;gap:6px;flex-wrap:wrap}nav button[aria-pressed="true"]{border-c
 #zdlg textarea{min-height:40vh;resize:vertical}
 </style>
 <section id="zettel" hidden><div class="kacheln" id="kacheln"></div></section>
+<style>
+.pkarte{display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;width:100%;border:0;border-radius:18px;box-shadow:var(--shadow);padding:14px 16px;margin-bottom:10px;overflow-wrap:anywhere}
+.pkarte b{font-size:1.15rem}.pkarte span{color:var(--mute);font-size:.9rem}
+.pbalken{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin:6px 0;flex:none}.pbalken i{display:block;height:100%;background:var(--acc)}.pbalken.zuviel i{background:var(--warn)}
+.pfoto{aspect-ratio:1;padding:0;border:0;border-radius:18px;overflow:hidden;min-width:0;box-shadow:var(--shadow)}.pfoto img{width:100%;height:100%;object-fit:cover;display:block;font-size:.8rem}
+#fbild img{display:block;max-width:100%;max-height:65vh;margin:auto;border-radius:12px}
+#projekt .row input{flex:1 1 140px}#projekt>div>h2{overflow-wrap:anywhere}
+</style>
+<section id="projekt" hidden>
+<div id="pliste"><h2>Projektübersicht</h2><button type="button" class="primary" id="pneu" disabled>+ Neues Projekt</button><div id="pkacheln" style="margin-top:12px"></div></div>
+<div id="pdetail" hidden>
+<div class="row"><button type="button" id="pzurueck">‹ Alle Projekte</button><button type="button" id="pedit">Projekt bearbeiten</button></div>
+<div id="pkopf" style="overflow-wrap:anywhere"></div>
+<p id="pinfo" role="status" style="color:var(--warn)"></p>
+<h2>Kosten</h2><div id="pzahlen"></div>
+<form class="row" id="kform2"><input id="ktext" maxlength="100" placeholder="Wofür?" aria-label="Beschreibung der Ausgabe"><input id="kbetrag" inputmode="decimal" placeholder="Betrag in €" aria-label="Betrag in Euro"><button class="primary" id="kadd">Hinzufügen</button></form>
+<div id="pkosten" style="margin-top:10px"></div>
+<h2>To-dos</h2>
+<form class="row" id="ptform"><input id="pttext" maxlength="200" placeholder="Neues To-do" aria-label="Neues To-do"><button class="primary">Hinzufügen</button></form>
+<div id="ptodos" style="margin-top:10px"></div>
+<h2>Fotos und Inspiration</h2><div class="kacheln" id="pfotos"></div><input id="pdatei" type="file" accept="image/*" multiple hidden>
+<p id="ploesch" style="margin-top:24px"></p>
+</div>
+</section>
 <section id="alle" hidden><input id="suche" type="search" placeholder="Suchen …" aria-label="Einträge suchen"><div id="liste"></div></section>
 </main>
 <button class="primary" id="neu" disabled>+ Neuer Eintrag</button>
@@ -169,6 +193,18 @@ form input,form select,form textarea{font-size:1rem;color:var(--ink);background:
 <div class="act"><button type="button" id="izu">Abbrechen</button><button type="button" class="primary" id="iok" disabled>Übernehmen</button></div>
 </div>
 </dialog>
+<dialog id="pdlg" aria-label="Projekt">
+<form id="pform" novalidate>
+<label>Name des Projekts<input id="pname" maxlength="80"></label>
+<label>Voraussichtliches Datum<input id="pdatum" type="date"></label>
+<label>Voraussichtlicher Ort<input id="port" maxlength="120"></label>
+<label>Budget in € (optional)<input id="pbudget" inputmode="decimal"></label>
+<label>Notiz (optional)<textarea id="pnotiz" rows="3" maxlength="2000"></textarea></label>
+<p id="pfehler" role="alert" style="color:var(--warn);margin:0"></p>
+<div class="act"><button type="button" id="pab">Abbrechen</button><button class="primary">Speichern</button></div>
+</form>
+</dialog>
+<dialog id="fdlg" aria-label="Foto"><div style="display:grid;gap:12px"><div id="fbild"></div><div class="act"><span id="fweg" style="margin-right:auto"></span><button type="button" id="fzu">Schließen</button></div></div></dialog>
 <dialog id="zdlg" aria-label="Notiz">
 <form id="zform">
 <label>Überschrift<input id="ztitel" maxlength="80"></label>
@@ -209,7 +245,7 @@ button{border-radius:999px;font-weight:600;transition:transform .12s,background 
 button:not(:disabled):active{transform:scale(.96)}
 button.primary{box-shadow:var(--shadow)}
 #haupt{background:var(--card);border:0;border-radius:20px;padding:5px;gap:4px;box-shadow:var(--shadow);margin-bottom:14px}
-#haupt button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:15px;font-size:.9rem;color:var(--mute);padding:8px 2px}
+#haupt button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:15px;font-size:clamp(.68rem,3.2vw,.9rem);color:var(--mute);padding:8px 0}
 #haupt button[aria-pressed="true"]{background:var(--acc);color:var(--on)}
 #haupt svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #unter button[aria-pressed="true"],#chips button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on)}
@@ -227,6 +263,7 @@ button.primary{box-shadow:var(--shadow)}
 .kachel.plus{background:var(--card);border:3px dashed var(--acc)}
 dialog{border:0;border-radius:22px;box-shadow:0 20px 50px #0006}
 </style>
+<script src="fotos.js"></script>
 <script src="sync.js"></script>
 <script src="dienstplan.js"></script>
 <script>
@@ -251,7 +288,7 @@ function faellt(e,s){
   if(b.getDate()!==Math.min(a.getDate(),last))return false;
   return e.wdh==="m"||a.getMonth()===b.getMonth();
 }
-let zettel=[],zvor=["",""],zid=null,ztimer=0,zkette=Promise.resolve(),buch=[],fix=[],start=null,bid=null,fid=null,bmonat="",items=[],todos=[],listen=[],liste="",tid=null,col=null,view="heute",heute=iso(new Date()),monat=heute.slice(0,7),wahl=heute,editId=null,sicher=false;
+let alleDocs=[],zettel=[],zvor=["",""],zid=null,ztimer=0,zkette=Promise.resolve(),buch=[],fix=[],start=null,bid=null,fid=null,bmonat="",items=[],todos=[],listen=[],liste="",tid=null,col=null,view="heute",heute=iso(new Date()),monat=heute.slice(0,7),wahl=heute,editId=null,sicher=false;
 const am=s=>items.filter(e=>faellt(e,s)).sort((a,b)=>(a.zeit||"").localeCompare(b.zeit||"")||a.titel.localeCompare(b.titel));
 const erledigt=(e,s)=>(e.done||[]).includes(s);
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
@@ -574,10 +611,10 @@ function zeigeAlle(){
 function zeichne(){
   heute=iso(new Date());
   $("datum").textContent=fmt(heute,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  $("neu").hidden=$("unter").hidden=["todo","fin","zettel"].includes(view);
-  $("b-planer").setAttribute("aria-pressed",!["todo","fin","zettel"].includes(view));
-  for(const v of["heute","monat","todo","fin","zettel","alle"]){$(v).hidden=v!==view;$("v-"+v).setAttribute("aria-pressed",v===view)}
-  ({heute:zeigeHeute,monat:zeigeMonat,todo:zeigeTodo,fin:zeigeFin,zettel:zeigeZettel,alle:zeigeAlle})[view]();
+  $("neu").hidden=$("unter").hidden=["todo","fin","zettel","projekt"].includes(view);
+  $("b-planer").setAttribute("aria-pressed",!["todo","fin","zettel","projekt"].includes(view));
+  for(const v of["heute","monat","todo","fin","zettel","projekt","alle"]){$(v).hidden=v!==view;$("v-"+v).setAttribute("aria-pressed",v===view)}
+  ({heute:zeigeHeute,monat:zeigeMonat,todo:zeigeTodo,fin:zeigeFin,zettel:zeigeZettel,projekt:()=>zeigeProjekte(),alle:zeigeAlle})[view]();
 }
 async function schreibe(p){
   try{await p;$("status").textContent="";return true}
@@ -593,9 +630,9 @@ function oeffne(e){
   $("dlg").showModal();
 }
 for(const[k,v]of Object.entries(KAT))$("kat").append(new Option(v,k));
-for(const v of["heute","monat","todo","fin","zettel","alle"])$("v-"+v).onclick=()=>{view=v;zeichne()};
+for(const v of["heute","monat","todo","fin","zettel","projekt","alle"])$("v-"+v).onclick=()=>{view=v;zeichne()};
 $("neu").onclick=()=>oeffne();
-$("b-planer").onclick=()=>{if(["todo","fin","zettel"].includes(view)){view="heute";zeichne()}};
+$("b-planer").onclick=()=>{if(["todo","fin","zettel","projekt"].includes(view)){view="heute";zeichne()}};
 $("form").oninput=warnungWeg;
 $("abbrechen").onclick=()=>$("dlg").close();
 $("suche").oninput=zeigeAlle;
@@ -684,7 +721,7 @@ hot?.ready?hot.ready(starte):starte(hot?.data);
     col=db.collection("data/users/"+uid);
     col.onSnapshot(snap=>{
       clearTimeout(timer);$("status").textContent="";$("neu").disabled=$("lneu").disabled=$("tadd").disabled=$("ksave").disabled=$("badd").disabled=$("fadd").disabled=false;
-      const alle=snap.docs.map(x=>({...x.data(),id:x.id}));
+      const alle=snap.docs.map(x=>({...x.data(),id:x.id}));alleDocs=alle;$("pneu").disabled=false;
       items=alle.filter(e=>e.tag&&e.titel);todos=alle.filter(e=>e.typ==="todo"&&e.text);listen=alle.filter(e=>e.typ==="liste"&&e.name).sort((a,b)=>a.id.localeCompare(b.id));
       buch=alle.filter(e=>e.typ==="buchung"&&e.tag);fix=alle.filter(e=>e.typ==="fix"&&e.name);
       zettel=alle.filter(e=>e.typ==="zettel").sort((a,b)=>a.id.localeCompare(b.id));
@@ -694,5 +731,6 @@ hot?.ready?hot.ready(starte):starte(hot?.data);
   }catch(err){clearTimeout(timer);fehlt()}
 })();
 </script>
+<script src="projekte.js"></script>
 </body>
 </html>

@@ -42,6 +42,17 @@ async function token(){
   catch(e){if(e.status===400||e.status===401){setzeSession(null)}throw e}
   return session.access;
 }
+const fotoPfad=id=>URL_+"/storage/v1/object/fotos/"+session.uid+"/"+id;
+async function fotoAnfrage(id,opt={}){
+  const t=await token();
+  const res=await fetch(fotoPfad(id),{...opt,headers:{apikey:KEY,Authorization:"Bearer "+t,...opt.headers}});
+  if(!res.ok&&!(opt.method==="DELETE"&&(res.status===400||res.status===404))){const e=new Error("Foto "+res.status);e.status=res.status;throw e}
+  return res;
+}
+window.ladeFoto=async id=>{
+  if(!session||!navigator.onLine)return null;
+  const b=await(await fotoAnfrage(id)).blob();await fotos.speichere(id,b);return b;
+};
 async function hole(){
   // Eine Minute Überlappung, damit gleichzeitig gespeicherte Änderungen nicht verloren gehen.
   let ab=cursor?new Date(zeit(cursor)-60000).toISOString():"1970-01-01T00:00:00Z",neu=false;
@@ -59,6 +70,12 @@ async function hole(){
 }
 async function sende(){
   const offen=Object.entries(docs).filter(([,d])=>d.dirty);
+  // Erst die Fotodateien, dann die Einträge dazu.
+  for(const[id,d]of offen.filter(([id])=>id.startsWith("foto-"))){
+    if(d.geloescht){await fotoAnfrage(id,{method:"DELETE"});continue}
+    const b=await fotos.hole(id);
+    if(b)await fotoAnfrage(id,{method:"POST",headers:{"Content-Type":"image/jpeg","x-upsert":"true"},body:b});
+  }
   for(let i=0;i<offen.length;i+=200){
     const teil=offen.slice(i,i+200);
     await api("/rest/v1/eintraege?on_conflict=user_id,id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
@@ -71,7 +88,10 @@ function sync(){
   if(!session||!navigator.onLine){zeige();return Promise.resolve()}
   if(laeuft){nochmal=true;return laeuft}
   laeuft=(async()=>{
-    try{stand="Wird abgeglichen …";zeige();await hole();await sende();await hole();stand=""}
+    try{stand="Wird abgeglichen …";zeige();await hole();await sende();await hole();
+      // Neue Fotos gleich mitladen, damit sie auch offline da sind.
+      for(const[id,d]of Object.entries(docs))if(id.startsWith("foto-")&&!d.geloescht&&!await fotos.hole(id))await window.ladeFoto(id).catch(()=>null);
+      stand=""}
     catch(e){stand=e instanceof TypeError?"Keine Verbindung. Änderungen bleiben gespeichert.":"Abgleich fehlgeschlagen: "+e.message}
   })().finally(()=>{laeuft=null;zeige();if(nochmal){nochmal=false;sync()}});
   return laeuft;
@@ -100,7 +120,7 @@ addEventListener("DOMContentLoaded",()=>{
       const s=await api("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:$("mail").value.trim(),password:$("pw").value})});
       const besitzer=lies("planer.besitzer",null);
       if(besitzer&&besitzer!==s.user.id&&Object.values(docs).some(d=>d.dirty)){$("kfehler").textContent="Auf diesem Gerät gibt es noch nicht abgeglichene Einträge des anderen Kontos. Melde dich zuerst dort an.";return}
-      if(besitzer&&besitzer!==s.user.id){docs={};merke("planer.docs",docs);emit()}
+      if(besitzer&&besitzer!==s.user.id){await fotos.leere();docs={};merke("planer.docs",docs);emit()}
       merke("planer.besitzer",s.user.id);cursor=null;merke("planer.cursor",null);
       setzeSession(s);$("pw").value="";stand="";await sync();
     }catch(e){$("kfehler").textContent=e instanceof TypeError?"Zum Anmelden brauchst du Internet.":"Anmelden fehlgeschlagen. Prüfe E-Mail und Passwort."}

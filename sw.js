@@ -1,6 +1,6 @@
 // Hält die App ohne Internet verfügbar. Zuerst Netz (für Updates), sonst der gespeicherte Stand.
-const CACHE="planer-v2";
-const DATEIEN=["./","index.html","sync.js","dienstplan.js","vendor/pdf.min.mjs","vendor/pdf.worker.min.mjs","manifest.webmanifest","icon-192.png","icon-512.png"];
+const CACHE="planer-v3";
+const DATEIEN=["./","index.html","sync.js","fotos.js","projekte.js","dienstplan.js","vendor/pdf.min.mjs","vendor/pdf.worker.min.mjs","manifest.webmanifest","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(DATEIEN)))});
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{
