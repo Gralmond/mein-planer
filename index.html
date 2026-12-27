@@ -123,6 +123,7 @@ nav{display:flex;gap:6px;flex-wrap:wrap}nav button[aria-pressed="true"]{border-c
 <input id="fname" maxlength="60" placeholder="z. B. Miete oder Gehalt" aria-label="Name">
 <input id="fbetrag" inputmode="decimal" placeholder="Betrag in €" aria-label="Betrag in Euro">
 <select id="fturnus" aria-label="Wie oft"><option value="1">monatlich</option><option value="3">vierteljährlich</option><option value="12">jährlich</option></select>
+<label style="flex:1 1 100%">Wann fällig? (nächstes Datum, optional)<input id="fdatum" type="date"></label>
 <button class="primary" id="fadd" disabled>Hinzufügen</button><button type="button" id="fstop" hidden>Abbrechen</button>
 </form>
 <div id="fixliste"></div>
@@ -415,6 +416,16 @@ function zeigeDiagramm(){
   teile.forEach((t,i)=>{if(ein[i]||aus[i])zeileT("td",[titel(i),euro(ein[i]),euro(aus[i])])});
   z.append(k1,k2,det);
 }
+// Nächster Termin eines Fixbetrags; ist er in diesem Monat schon bezahlt, zählt der folgende.
+function naechste(f,bezahlt){
+  const a=parse(f.datum);
+  for(let i=0;;i+=f.turnus){
+    const d=new Date(a.getFullYear(),a.getMonth()+i,1,12);
+    d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+    const s=iso(d);
+    if(s>=heute&&!(bezahlt&&s.slice(0,7)===heute.slice(0,7)))return s;
+  }
+}
 function zeigeFin(){
   $("finhaupt").hidden=finsub!=="haupt";$("findia").hidden=finsub!=="dia";
   for(const v of["haupt","dia"])$("s-"+v).setAttribute("aria-pressed",v===finsub);
@@ -446,15 +457,15 @@ function zeigeFin(){
   const f=$("fixliste");f.textContent="";
   if(!fix.length)f.append(el("p","empty","Noch nichts eingetragen. Trage Gehalt, Miete und Abos ein, um dein Budget zu sehen."));
   for(const[art,titel]of[["ein","Feste Einnahmen"],["aus","Fixkosten"]]){
-    const l=fix.filter(x=>x.art===art).sort((a,b)=>proMonat(b)-proMonat(a));if(!l.length)continue;
+    const l=fix.filter(x=>x.art===art).sort((a,b)=>(a.datum?naechste(a,bezahlt(a)):"9").localeCompare(b.datum?naechste(b,bezahlt(b)):"9")||proMonat(b)-proMonat(a));if(!l.length)continue;
     const kopf=el("div","summe");kopf.append(el("b","",titel+" pro Monat"),el("b","",euro(art==="ein"?einFix:ausFix)));f.append(kopf);
     for(const x of l){
       const gebucht=bezahlt(x);
       const b=el("button","",gebucht?"Gebucht":"Buchen");b.type="button";b.disabled=gebucht;b.title="Heute vom Kontostand abziehen oder dazurechnen";
       b.onclick=()=>{b.disabled=true;schreibe(col.doc(neueId()).set({typ:"buchung",art:x.art,cents:x.cents,text:x.name,tag:heute,fix:true,von:x.id}))};
       const info=x.turnus===1?"monatlich":euro(x.cents)+(x.turnus===3?" vierteljährlich":" jährlich")+", Anteil pro Monat";
-      f.append(posten(x,x.name,info,proMonat(x),
-        ()=>{fid=x.id;$("fart").value=x.art;$("fname").value=x.name;$("fbetrag").value=(x.cents/100).toFixed(2).replace(".",",");$("fturnus").value=x.turnus;zeigeFin();$("fname").focus()},
+      f.append(posten(x,x.name,info+(x.datum?" · nächstes Mal "+fmt(naechste(x,gebucht),{day:"numeric",month:"long",year:"numeric"}):""),proMonat(x),
+        ()=>{fid=x.id;$("fart").value=x.art;$("fname").value=x.name;$("fbetrag").value=(x.cents/100).toFixed(2).replace(".",",");$("fturnus").value=x.turnus;$("fdatum").value=x.datum||"";zeigeFin();$("fname").focus()},
         ()=>{if(fid===x.id)fLeer();schreibe(col.doc(x.id).delete())},
         b));
     }
@@ -651,12 +662,12 @@ $("fform").onsubmit=async ev=>{
   ev.preventDefault();if(!col)return;
   const c=cent($("fbetrag").value),name=$("fname").value.trim();
   if(!(c>0)||!name)return melde("Bitte gib Name und Betrag (größer als 0) ein.");
-  const id=fid||neueId(),d={typ:"fix",art:$("fart").value,name,cents:c,turnus:Number($("fturnus").value)},roh=$("fbetrag").value;
+  const id=fid||neueId(),d={typ:"fix",art:$("fart").value,name,cents:c,turnus:Number($("fturnus").value),datum:$("fdatum").value},roh=$("fbetrag").value,rohDatum=d.datum;
   fLeer();
-  if(!await schreibe(col.doc(id).set(d))){$("fname").value=name;$("fbetrag").value=roh}
+  if(!await schreibe(col.doc(id).set(d))){$("fname").value=name;$("fbetrag").value=roh;$("fdatum").value=rohDatum}
 };
 $("bstop").onclick=()=>{bLeer();zeichne()};$("fstop").onclick=()=>{fLeer();zeichne()};
-const FIN=["kstand","bart","bbetrag","btext","btag","fart","fname","fbetrag","fturnus"];
+const FIN=["kstand","bart","bbetrag","btext","btag","fart","fname","fbetrag","fturnus","fdatum"];
 zeichne();
 const hot=window.claude?.hot;
 hot?.snapshot(()=>({fin:FIN.map(i=>$(i).value),bfix:$("bfix").checked,bid,fid,bmonat,view,monat,wahl,liste,tid,t:["ttext","tdue","lname"].map(i=>$(i).value),editId,open:$("dlg").open,f:FELDER.map(f=>$(f).value)}));
