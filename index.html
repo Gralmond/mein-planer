@@ -424,12 +424,14 @@ function zeigeFin(){
   const einFix=fix.filter(f=>f.art==="ein").reduce((a,f)=>a+proMonat(f),0);
   const ausFix=fix.filter(f=>f.art==="aus").reduce((a,f)=>a+proMonat(f),0);
   const frei=einFix-ausFix,jetzt=heute.slice(0,7);
-  const variabel=summe(buch.filter(x=>!x.fix&&x.tag.startsWith(jetzt)));
+  // Bezahlt ist ein Fixbetrag, wenn er gebucht wurde (Knopf oder Häkchen mit gleichem Namen).
+  const bezahlt=f=>buch.some(y=>y.tag.startsWith(jetzt)&&(y.von===f.id||(y.fix&&y.art===f.art&&y.text.trim().toLowerCase()===f.name.trim().toLowerCase())));
+  const offen=fix.filter(f=>f.art==="aus"&&!bezahlt(f)).reduce((a,f)=>a+proMonat(f),0);
   const k=$("karten");k.textContent="";
   k.append(karte("Kontostand",start==null?null:start+summe(buch),start==null?"Bitte unten einmal eintragen.":"Mit allen Buchungen"),
     karte("Fixkosten pro Monat",ausFix,"Alle festen Ausgaben zusammen"),
     karte("Budget pro Monat",frei,"Feste Einnahmen minus Fixkosten"),
-    karte("Diesen Monat noch übrig",frei+variabel,"Budget mit den variablen Buchungen"));
+    karte("Diesen Monat noch übrig",start==null?null:start+summe(buch)-offen,"Kontostand minus noch nicht bezahlte Fixkosten"));
   $("badd").textContent=bid?"Ändern":"Hinzufügen";$("bstop").hidden=!bid;
   $("fadd").textContent=fid?"Ändern":"Hinzufügen";$("fstop").hidden=!fid;
   const z=$("buchungen");z.textContent="";
@@ -447,7 +449,7 @@ function zeigeFin(){
     const l=fix.filter(x=>x.art===art).sort((a,b)=>proMonat(b)-proMonat(a));if(!l.length)continue;
     const kopf=el("div","summe");kopf.append(el("b","",titel+" pro Monat"),el("b","",euro(art==="ein"?einFix:ausFix)));f.append(kopf);
     for(const x of l){
-      const gebucht=buch.some(y=>y.von===x.id&&y.tag.startsWith(jetzt));
+      const gebucht=bezahlt(x);
       const b=el("button","",gebucht?"Gebucht":"Buchen");b.type="button";b.disabled=gebucht;b.title="Heute vom Kontostand abziehen oder dazurechnen";
       b.onclick=()=>{b.disabled=true;schreibe(col.doc(neueId()).set({typ:"buchung",art:x.art,cents:x.cents,text:x.name,tag:heute,fix:true,von:x.id}))};
       const info=x.turnus===1?"monatlich":euro(x.cents)+(x.turnus===3?" vierteljährlich":" jährlich")+", Anteil pro Monat";
