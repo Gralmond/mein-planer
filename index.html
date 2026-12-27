@@ -427,6 +427,7 @@ function zeigeFin(){
   const variabel=summe(buch.filter(x=>!x.fix&&x.tag.startsWith(jetzt)));
   const k=$("karten");k.textContent="";
   k.append(karte("Kontostand",start==null?null:start+summe(buch),start==null?"Bitte unten einmal eintragen.":"Mit allen Buchungen"),
+    karte("Fixkosten pro Monat",ausFix,"Alle festen Ausgaben zusammen"),
     karte("Budget pro Monat",frei,"Feste Einnahmen minus Fixkosten"),
     karte("Diesen Monat noch übrig",frei+variabel,"Budget mit den variablen Buchungen"));
   $("badd").textContent=bid?"Ändern":"Hinzufügen";$("bstop").hidden=!bid;
