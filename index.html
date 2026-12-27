@@ -158,6 +158,16 @@ form input,form select,form textarea{font-size:1rem;color:var(--ink);background:
 <div class="act"><button type="button" id="kzu">Schließen</button></div>
 </div>
 </dialog>
+<dialog id="idlg" aria-label="Dienstplan importieren">
+<div style="display:grid;gap:10px">
+<h2 style="margin:0">Dienstplan importieren</h2>
+<label>PDF-Datei<input id="ipdf" type="file" accept="application/pdf,.pdf"></label>
+<label id="iwerl" hidden>Wessen Dienste?<select id="iwer"></select></label>
+<p id="iinfo" role="status" style="margin:0"></p>
+<div id="iliste" style="max-height:45vh;overflow:auto"></div>
+<div class="act"><button type="button" id="izu">Abbrechen</button><button type="button" class="primary" id="iok" disabled>Übernehmen</button></div>
+</div>
+</dialog>
 <dialog id="zdlg" aria-label="Notiz">
 <form id="zform">
 <label>Überschrift<input id="ztitel" maxlength="80"></label>
@@ -217,6 +227,7 @@ button.primary{box-shadow:var(--shadow)}
 dialog{border:0;border-radius:22px;box-shadow:0 20px 50px #0006}
 </style>
 <script src="sync.js"></script>
+<script src="dienstplan.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -467,6 +478,47 @@ function sichereZettel(){
   zvor=[titel,text];
   zkette=zkette.then(()=>schreibe(col.doc(id).set({typ:"zettel",titel,text})));
 }
+let plan=null,auswahl=null;
+function oeffneImport(){plan=auswahl=null;$("ipdf").value="";$("iwerl").hidden=true;$("iliste").textContent="";$("iinfo").textContent="";$("iok").disabled=true;$("idlg").showModal()}
+function vorschau(){
+  const z=$("iliste");z.textContent="";$("iok").disabled=true;auswahl=null;
+  const p=plan.personen[$("iwer").value];if(!p){$("iinfo").textContent="Bitte einen Namen wählen.";return}
+  try{localStorage.setItem("planer.dienstname",p.name)}catch{}
+  const{liste,unbekannt}=dienstplan.eintraege(plan.monat,p.zellen);
+  auswahl=liste.map(e=>({e,an:true}));
+  const info=()=>{const h=auswahl.filter(a=>a.an).reduce((s,a)=>s+a.e.stunden,0);
+    $("iinfo").textContent=fmt(plan.monat+"-01",{month:"long",year:"numeric"})+": "+auswahl.filter(a=>a.an).length+" Einträge, "+h.toLocaleString("de-DE",{maximumFractionDigits:2})+" Stunden. Bitte prüfen."+(unbekannt.length?" Unbekannte Kürzel, bitte selbst eintragen: "+unbekannt.join(", "):"");
+    $("iok").disabled=!auswahl.some(a=>a.an)};
+  for(const a of auswahl){
+    const l=el("label","item");farbe(l,a.e.kat);
+    const c=el("input");c.type="checkbox";c.checked=true;c.style.width="20px";c.onchange=()=>{a.an=c.checked;info()};
+    const t=el("span","txt");t.append(el("b","",a.e.titel),el("small","",fmt(a.e.tag)+(a.e.zeit?" · "+a.e.zeit+"–"+(a.e.folge?a.e.folge.ende+" (Folgetag)":a.e.ende):" · ganztägig")),el("small","",a.e.notiz));
+    l.append(c,t);z.append(l);
+  }
+  info();
+}
+$("ipdf").onchange=async()=>{
+  const datei=$("ipdf").files[0];if(!datei)return;
+  $("iinfo").textContent="Wird gelesen …";$("iliste").textContent="";$("iok").disabled=true;$("iwerl").hidden=true;
+  try{
+    plan=await dienstplan.lies(datei);
+    const w=$("iwer");w.textContent="";w.append(new Option("Name wählen …",""));plan.personen.forEach((p,i)=>w.append(new Option(p.name,i)));
+    let alt="";try{alt=localStorage.getItem("planer.dienstname")}catch{}
+    const i=plan.personen.findIndex(p=>p.name===alt);w.value=i<0?"":i;$("iwerl").hidden=false;vorschau();
+  }catch(err){console.error(err);$("iinfo").textContent="Diese Datei konnte nicht gelesen werden. Ist es der Monatsplan als PDF?"}
+};
+$("iwer").onchange=vorschau;
+$("izu").onclick=()=>$("idlg").close();
+// Ein erneuter Import ersetzt nur die früher importierten Dienste dieses Monats.
+$("iok").onclick=async()=>{
+  $("iok").disabled=true;
+  const neu=auswahl.filter(a=>a.an).flatMap(({e})=>{const{folge,code,gestrichen,...d}=e;return folge?[d,folge]:[d]});
+  const ids=new Set(neu.map(e=>e.id)),weg=items.filter(e=>e.quelle==="dienstplan"&&e.monat===plan.monat&&!ids.has(e.id));
+  for(const e of weg)await schreibe(col.doc(e.id).delete());
+  let ok=true;for(const{id,...d}of neu)ok=await schreibe(col.doc(id).set({...d,done:[]}))&&ok;
+  if(!ok){$("iinfo").textContent="Nicht alles wurde gespeichert. Bitte noch einmal versuchen.";$("iok").disabled=false;return}
+  monat=plan.monat;wahl=monat+"-01";view="monat";$("idlg").close();zeichne();
+};
 function zeigeHeute(){
   const z=$("heute");z.textContent="";
   const spaet=[];
@@ -496,6 +548,9 @@ function zeigeMonat(){
   }
   z.append(bar,g);
   block(z,fmt(wahl),am(wahl).map(e=>zeile(e,wahl)),"Keine Einträge an diesem Tag.");
+  const std=items.filter(e=>e.quelle==="dienstplan"&&e.tag.startsWith(monat)).reduce((a,e)=>a+(e.stunden||0),0);
+  if(std)z.append(el("p","","Dienststunden in diesem Monat: "+std.toLocaleString("de-DE",{maximumFractionDigits:2})));
+  const imp=el("button","","Dienstplan importieren (PDF)");imp.type="button";imp.disabled=!col;imp.onclick=oeffneImport;z.append(el("p"),imp);
 }
 function zeigeAlle(){
   const z=$("liste"),q=$("suche").value.trim().toLowerCase();z.textContent="";
@@ -541,6 +596,7 @@ $("form").onsubmit=async ev=>{
     $("fehler").textContent="Achtung: Am "+fmt(k.s,{weekday:"short",day:"numeric",month:"long",year:"numeric"})+" hast du schon den Termin „"+k.e.titel+"“ ("+uhr(k.e)+").";return;
   }
   const alt=items.find(e=>e.id===editId);d.done=alt&&alt.done||[];
+  if(alt&&alt.quelle){d.quelle=alt.quelle;d.monat=alt.monat;d.stunden=alt.stunden}
   const id=editId||neueId();
   $("dlg").close();
   if(!await schreibe(col.doc(id).set(d))){$("dlg").showModal();$("fehler").textContent="Nicht gespeichert. Bitte erneut versuchen."}

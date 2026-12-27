@@ -99,6 +99,7 @@ addEventListener("DOMContentLoaded",()=>{
     try{
       const s=await api("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:$("mail").value.trim(),password:$("pw").value})});
       const besitzer=lies("planer.besitzer",null);
+      if(besitzer&&besitzer!==s.user.id&&Object.values(docs).some(d=>d.dirty)){$("kfehler").textContent="Auf diesem Gerät gibt es noch nicht abgeglichene Einträge des anderen Kontos. Melde dich zuerst dort an.";return}
       if(besitzer&&besitzer!==s.user.id){docs={};merke("planer.docs",docs);emit()}
       merke("planer.besitzer",s.user.id);cursor=null;merke("planer.cursor",null);
       setzeSession(s);$("pw").value="";stand="";await sync();
