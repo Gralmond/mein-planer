@@ -89,6 +89,22 @@ nav{display:flex;gap:6px;flex-wrap:wrap}nav button[aria-pressed="true"]{border-c
 .summe{display:flex;justify-content:space-between;gap:10px;margin:4px 0;font-variant-numeric:tabular-nums}
 </style>
 <section id="fin" hidden>
+<style>
+#finsub{margin:0 0 8px}
+#finsub button[aria-pressed="true"],#zeitraum button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+#findia{--ein:#2a78d6;--aus:#eb6834}
+:root[data-theme="dark"] #findia{--ein:#3987e5;--aus:#d95926}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #findia{--ein:#3987e5;--aus:#d95926}}
+.chart{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:12px;margin-top:10px}
+.chart h3{margin:0;font-size:1rem}.chart p{margin:4px 0;color:var(--mute);font-size:.9rem;min-height:1.4em;font-variant-numeric:tabular-nums}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.chart text{fill:var(--mute);font-size:11px}
+.legende{display:flex;gap:14px;font-size:.9rem;margin-top:4px}.legende i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.chart table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}.chart td,.chart th{text-align:right;padding:3px 2px;border-bottom:1px solid var(--line)}.chart td:first-child,.chart th:first-child{text-align:left}
+</style>
+<nav id="finsub" aria-label="Finanzansicht"><button type="button" id="s-haupt" aria-pressed="true">Übersicht</button><button type="button" id="s-dia" aria-pressed="false">Diagramm</button></nav>
+<div id="findia" hidden></div>
+<div id="finhaupt">
 <div class="karten" id="karten"></div>
 <form class="row" id="kform"><input id="kstand" inputmode="decimal" placeholder="Kontostand in €" aria-label="Aktueller Kontostand in Euro"><button id="ksave" disabled>Kontostand setzen</button></form>
 <h2>Einnahme oder Ausgabe</h2>
@@ -110,6 +126,7 @@ nav{display:flex;gap:6px;flex-wrap:wrap}nav button[aria-pressed="true"]{border-c
 <button class="primary" id="fadd" disabled>Hinzufügen</button><button type="button" id="fstop" hidden>Abbrechen</button>
 </form>
 <div id="fixliste"></div>
+</div>
 </section>
 <style>
 .kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:6px}
@@ -319,7 +336,78 @@ function posten(x,titel,info,betrag,bearbeiten,loeschen,extra){
   const weg=loeschKnopf("✕","Löschen?",loeschen);weg.setAttribute("aria-label",titel+" löschen");
   row.append(b,el("span","betrag",(x.art==="ein"?"+":"−")+euro(betrag)));if(extra)row.append(extra);row.append(weg);return row;
 }
+let finsub="haupt",dmodus="m",dwann="";
+const NS="http://www.w3.org/2000/svg";
+function svg(tag,attr,text){const n=document.createElementNS(NS,tag);for(const k in attr)n.setAttribute(k,attr[k]);if(text!=null)n.textContent=text;return n}
+const kurz=c=>(c/100).toLocaleString("de-DE",{maximumFractionDigits:Math.abs(c)<1000?2:0})+" €";
+// Runde Achsenschritte: 1, 2 oder 5 mal Zehnerpotenz.
+function achse(min,max){
+  if(max===min)max=min+10000;
+  const roh=(max-min)/4,p=10**Math.floor(Math.log10(roh)),schritt=[1,2,5,10].find(f=>f*p>=roh)*p;
+  const von=Math.floor(min/schritt)*schritt,bis=Math.ceil(max/schritt)*schritt,ticks=[];
+  for(let v=von;v<=bis+schritt/2;v+=schritt)ticks.push(Math.round(v));
+  return{von,bis,ticks};
+}
+function rahmen(werte,n,namen){
+  const W=340,H=180,L=52,R=8,O=8,U=20,a=achse(Math.min(0,...werte),Math.max(0,...werte));
+  const g=svg("svg",{viewBox:"0 0 "+W+" "+H,role:"img"}),y=v=>O+(a.bis-v)/(a.bis-a.von)*(H-O-U),b=(W-L-R)/n,x=i=>L+b*(i+.5);
+  for(const t of a.ticks)g.append(svg("line",{x1:L,x2:W-R,y1:y(t),y2:y(t),stroke:t===0?"var(--mute)":"var(--line)","stroke-width":1}),svg("text",{x:L-5,y:y(t)+4,"text-anchor":"end"},kurz(t)));
+  namen.forEach((t,i)=>{if(t)g.append(svg("text",{x:x(i),y:H-5,"text-anchor":"middle"},t))});
+  return{g,x,y,b,H,L,O,U};
+}
+function antippen(f,n,zeigen){
+  const flaeche=svg("rect",{x:f.L,y:0,width:f.b*n,height:f.H,fill:"transparent"});
+  const wahl=ev=>{const p=ev.clientX-f.g.getBoundingClientRect().left;const i=Math.floor((p*340/f.g.getBoundingClientRect().width-f.L)/f.b);if(i>=0&&i<n)zeigen(i)};
+  flaeche.addEventListener("pointermove",wahl);flaeche.addEventListener("pointerdown",wahl);f.g.append(flaeche);
+}
+function zeigeDiagramm(){
+  if(!dwann)dwann=heute;
+  const z=$("findia");z.textContent="";
+  const jahr=dmodus==="j",key=dwann.slice(0,jahr?4:7);
+  const knopf=(t,aktion,label)=>{const b=el("button","",t);b.type="button";b.onclick=()=>{aktion();zeigeDiagramm()};if(label)b.setAttribute("aria-label",label);return b};
+  const um=n=>{const d=parse(dwann.slice(0,7)+"-01");jahr?d.setFullYear(d.getFullYear()+n):d.setMonth(d.getMonth()+n);dwann=iso(d)};
+  const wahl=el("div","row");wahl.id="zeitraum";
+  for(const[m,t]of[["m","Monat"],["j","Jahr"]]){const b=knopf(t,()=>dmodus=m);b.setAttribute("aria-pressed",dmodus===m);wahl.append(b)}
+  const bar=el("div","bar");
+  bar.append(el("h2","",jahr?key:fmt(key+"-01",{month:"long",year:"numeric"})),knopf("‹",()=>um(-1),"Zurück"),knopf("›",()=>um(1),"Weiter"));
+  const n=jahr?12:new Date(Number(key.slice(0,4)),Number(key.slice(5)),0).getDate();
+  const teile=Array.from({length:n},(_,i)=>key+"-"+pad(i+1));
+  const namen=teile.map((t,i)=>jahr?"JFMAMJJASOND"[i]:(i===0||(i+1)%5===0?String(i+1):""));
+  const titel=i=>jahr?fmt(teile[i]+"-01",{month:"long"}):fmt(teile[i],{day:"numeric",month:"long"});
+  const ein=teile.map(t=>buch.filter(x=>x.art==="ein"&&x.tag.startsWith(t)).reduce((a,x)=>a+x.cents,0));
+  const aus=teile.map(t=>buch.filter(x=>x.art==="aus"&&x.tag.startsWith(t)).reduce((a,x)=>a+x.cents,0));
+  const se=ein.reduce((a,b)=>a+b,0),sa=aus.reduce((a,b)=>a+b,0);
+  const karten=el("div","karten");
+  karten.append(karte("Eingenommen",se,""),karte("Ausgegeben",sa,""),karte(se>=sa?"Gewinn":"Verlust",se-sa,"Einnahmen minus Ausgaben"));
+  // Kontostand am Ende jedes Tages bzw. Monats; Zukunft wird nicht gezeichnet.
+  const basis=start??0,stand=[];
+  for(const t of teile){if(t>heute.slice(0,t.length))break;stand.push(basis+summe(buch.filter(x=>x.tag.slice(0,t.length)<=t)))}
+  z.append(wahl,bar,karten);
+  const k1=el("div","chart"),p1=el("p");k1.append(el("h3","",start==null?"Veränderung (Kontostand noch nicht gesetzt)":"Kontostand"),p1);
+  if(stand.length){
+    const f=rahmen(stand,n,namen),zeigen=i=>{const j=Math.min(i,stand.length-1);p1.textContent=titel(j)+": "+euro(stand[j]);punkt.setAttribute("cx",f.x(j));punkt.setAttribute("cy",f.y(stand[j]))};
+    f.g.setAttribute("aria-label","Verlauf des Kontostands");
+    f.g.append(svg("polyline",{points:stand.map((v,i)=>f.x(i)+","+f.y(v)).join(" "),fill:"none",stroke:"var(--acc)","stroke-width":2,"stroke-linejoin":"round"}));
+    const punkt=svg("circle",{r:4.5,fill:"var(--acc)",stroke:"var(--card)","stroke-width":2});f.g.append(punkt);
+    antippen(f,stand.length,zeigen);k1.append(f.g);zeigen(stand.length-1);
+  }else p1.textContent="Dieser Zeitraum liegt in der Zukunft.";
+  const k2=el("div","chart"),p2=el("p","","Tippe auf einen Balken für die Werte.");
+  const leg=el("div","legende");for(const[t,c]of[["Einnahmen","var(--ein)"],["Ausgaben","var(--aus)"]]){const sp=el("span"),i=el("i");i.style.background=c;sp.append(i,t);leg.append(sp)}
+  k2.append(el("h3","",jahr?"Pro Monat":"Pro Tag"),leg,p2);
+  const f=rahmen([...ein,...aus],n,namen),w=Math.min(10,(f.b-2)/2);f.g.setAttribute("aria-label","Einnahmen und Ausgaben");
+  const saeule=(v,x,farbe)=>{if(!v)return;const o=f.y(v),u=f.y(0),r=Math.min(3,w/2,u-o);f.g.append(svg("path",{d:`M${x},${u}V${o+r}Q${x},${o} ${x+r},${o}H${x+w-r}Q${x+w},${o} ${x+w},${o+r}V${u}Z`,fill:farbe}))};
+  teile.forEach((t,i)=>{saeule(ein[i],f.x(i)-w-.5,"var(--ein)");saeule(aus[i],f.x(i)+.5,"var(--aus)")});
+  antippen(f,n,i=>p2.textContent=titel(i)+": +"+euro(ein[i])+" · −"+euro(aus[i]));k2.append(f.g);
+  const det=el("details","chart"),tab=el("table");det.append(el("summary","","Als Tabelle"),tab);
+  const zeileT=(tag,werte)=>{const tr=el("tr");werte.forEach(v=>tr.append(el(tag,"",v)));tab.append(tr)};
+  zeileT("th",[jahr?"Monat":"Tag","Einnahmen","Ausgaben"]);
+  teile.forEach((t,i)=>{if(ein[i]||aus[i])zeileT("td",[titel(i),euro(ein[i]),euro(aus[i])])});
+  z.append(k1,k2,det);
+}
 function zeigeFin(){
+  $("finhaupt").hidden=finsub!=="haupt";$("findia").hidden=finsub!=="dia";
+  for(const v of["haupt","dia"])$("s-"+v).setAttribute("aria-pressed",v===finsub);
+  if(finsub==="dia")return zeigeDiagramm();
   if(!$("btag").value)$("btag").value=heute;
   if(!bmonat)bmonat=heute.slice(0,7);
   const einFix=fix.filter(f=>f.art==="ein").reduce((a,f)=>a+proMonat(f),0);
@@ -481,6 +569,7 @@ $("zweg").onclick=()=>{
   const id=zid;zid=null;clearTimeout(ztimer);$("zdlg").close();zkette=zkette.then(()=>schreibe(col.doc(id).delete()));
 };
 addEventListener("visibilitychange",()=>{if(document.hidden&&$("zdlg").open)sichereZettel()});
+for(const v of["haupt","dia"])$("s-"+v).onclick=()=>{finsub=v;zeigeFin()};
 const melde=t=>$("status").textContent=t;
 $("kform").onsubmit=async ev=>{
   ev.preventDefault();const c=cent($("kstand").value);if(!col)return;
